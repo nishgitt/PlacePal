@@ -19,7 +19,9 @@ const state = {
   viewMode: "split",
   places: [],
   comparedPlaces: [],
-  favourites: []
+  favourites: [],
+  collections: [],
+  activeCollectionId: null
 };
 
 // Map & Marker references
@@ -33,8 +35,12 @@ document.addEventListener("DOMContentLoaded", () => {
   initMap();
   setupEventListeners();
   loadFavourites();
+  loadCollections();
   fetchPlaces();
+  showSharedCollectionFromHash();
 });
+
+window.addEventListener("hashchange", showSharedCollectionFromHash);
 
 // ==========================================
 // INTERACTIVE MAP (OpenStreetMap Leaflet)
@@ -354,6 +360,7 @@ function loadFavourites() {
     .then(data => {
       state.favourites = data.favourites || [];
       updateFavBadge();
+      renderFavouritesDrawer();
     })
     .catch(err => console.error(err));
 }
@@ -389,7 +396,7 @@ function toggleFavourite(placeId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ place: place })
     }).then(() => {
-      state.favourites.push({ place_id: place.id, name: place.name, category: place.category, rating: place.rating, address: place.address, photo: place.photos[0] });
+      state.favourites.push({ place_id: place.id, name: place.name, category: place.category, rating: place.rating, address: place.address, photo: place.photos?.[0] || "" });
       updateFavBadge();
       renderPlaceCards();
       renderFavouritesDrawer();
@@ -402,31 +409,456 @@ function renderFavouritesDrawer() {
   if (!list) return;
 
   if (state.favourites.length === 0) {
-    list.innerHTML = `
-      <div style="text-align:center; padding:40px 20px; color:#94a3b8;">
-        <i class="fa-regular fa-bookmark" style="font-size:32px; margin-bottom:12px;"></i>
-        <p style="font-weight:700; color:#475569;">No saved favourites yet</p>
-        <small>Click the Save button on any card to store your favourites here.</small>
-      </div>
-    `;
+    list.innerHTML = `<div class="collections-empty">Save a place with the bookmark button and it will appear here. You can then group saved places into a collection.</div>`;
+  } else {
+    list.innerHTML = "";
+    state.favourites.forEach(fav => {
+      const item = document.createElement("div");
+      item.className = "collection-place-row";
+      if (fav.photo) {
+        const img = document.createElement("img");
+        img.src = fav.photo;
+        img.alt = "";
+        img.loading = "lazy";
+        item.appendChild(img);
+      } else {
+        const icon = document.createElement("div");
+        icon.className = "shared-place-icon";
+        icon.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+        item.appendChild(icon);
+      }
+
+      const info = document.createElement("div");
+      info.className = "collection-place-info";
+      const name = document.createElement("strong");
+      name.textContent = fav.name || "Saved place";
+      const details = document.createElement("small");
+      details.textContent = `⭐ ${fav.rating ?? "—"} · ${(fav.category || "place").toString().replaceAll("_", " ")}`;
+      info.append(name, details);
+
+      const view = document.createElement("a");
+      view.href = `/place/${encodeURIComponent(fav.place_id)}`;
+      view.textContent = "View";
+      const remove = document.createElement("button");
+      remove.className = "btn-collection-danger";
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${fav.name || "place"} from saved places`);
+      remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+      remove.addEventListener("click", () => toggleFavourite(fav.place_id));
+      item.append(info, view, remove);
+      list.appendChild(item);
+    });
+  }
+
+  renderCollections();
+}
+
+// ==========================================
+// COLLECTIONS (browser-local, shareable links)
+// ==========================================
+function loadCollections() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("placepal_collections") || "[]");
+    state.collections = Array.isArray(saved) ? saved.filter(c => c && typeof c.id === "string" && typeof c.name === "string" && Array.isArray(c.places)) : [];
+  } catch (err) {
+    state.collections = [];
+    console.warn("Could not load saved collections", err);
+  }
+  renderCollections();
+}
+
+function persistCollections() {
+  localStorage.setItem("placepal_collections", JSON.stringify(state.collections));
+  renderCollections();
+}
+
+function setCollectionStatus(message, link) {
+  const status = document.getElementById("collectionStatus");
+  if (!status) return;
+  status.replaceChildren();
+  if (link) {
+    status.textContent = message + " ";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.readOnly = true;
+    input.value = link;
+    input.setAttribute("aria-label", "Shareable collection link");
+    input.addEventListener("focus", () => input.select());
+    status.appendChild(input);
+  } else {
+    status.textContent = message || "";
+  }
+}
+
+function renderCollections() {
+  const view = document.getElementById("collectionsView");
+  if (!view) return;
+  const editor = document.getElementById("collectionEditor");
+  const detail = document.getElementById("collectionDetail");
+  if (state.activeCollectionId && detail?.style.display !== "none") {
+    renderCollectionDetail(state.activeCollectionId);
     return;
   }
 
-  list.innerHTML = "";
-  state.favourites.forEach(fav => {
-    const item = document.createElement("div");
-    item.style.cssText = "display:flex; gap:12px; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px; margin-bottom:10px;";
-    item.innerHTML = `
-      <img src="${fav.photo}" style="width:50px; height:50px; border-radius:8px; object-fit:cover;" />
-      <div style="flex:1; min-width:0;">
-        <strong style="font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${fav.name}</strong>
-        <small style="color:#64748b;">⭐ ${fav.rating} • ${fav.category.toUpperCase()}</small>
-      </div>
-      <a href="/place/${fav.place_id}" style="background:#2563eb; color:#fff; padding:6px 10px; border-radius:6px; font-size:11px; font-weight:700;">View</a>
-      <button onclick="toggleFavourite('${fav.place_id}')" style="color:#ef4444; font-size:14px; padding:6px;">✕</button>
-    `;
-    list.appendChild(item);
+  view.style.display = "grid";
+  if (editor) editor.style.display = "none";
+  if (detail) detail.style.display = "none";
+  view.replaceChildren();
+
+  if (state.collections.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "collections-empty";
+    empty.textContent = "No collections yet. Create one to group your saved places and share the shortlist by link.";
+    view.appendChild(empty);
+    return;
+  }
+
+  state.collections.forEach(collection => {
+    const card = document.createElement("article");
+    card.className = "collection-card";
+    const top = document.createElement("div");
+    top.className = "collection-card-top";
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-folder-open collection-card-icon";
+    const title = document.createElement("strong");
+    title.className = "collection-card-title";
+    title.textContent = collection.name;
+    const count = document.createElement("span");
+    count.className = "collection-card-count";
+    count.textContent = `${collection.places.length} ${collection.places.length === 1 ? "place" : "places"}`;
+    top.append(icon, title, count);
+
+    const actions = document.createElement("div");
+    actions.className = "collection-card-actions";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "btn-collection-secondary";
+    open.innerHTML = '<i class="fa-regular fa-eye"></i> Open';
+    open.addEventListener("click", () => showCollectionDetail(collection.id));
+    const share = document.createElement("button");
+    share.type = "button";
+    share.className = "btn-collection-secondary";
+    share.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Share';
+    share.addEventListener("click", () => shareCollection(collection));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn-collection-danger";
+    remove.setAttribute("aria-label", `Delete ${collection.name}`);
+    remove.innerHTML = '<i class="fa-regular fa-trash-can"></i>';
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`Delete the “${collection.name}” collection? Saved places will stay in your bookmarks.`)) return;
+      state.collections = state.collections.filter(c => c.id !== collection.id);
+      persistCollections();
+      setCollectionStatus("Collection deleted.");
+    });
+    actions.append(open, share, remove);
+    card.append(top, actions);
+    view.appendChild(card);
   });
+}
+
+function openCollectionEditor(mode, collectionId = null) {
+  const view = document.getElementById("collectionsView");
+  const editor = document.getElementById("collectionEditor");
+  const detail = document.getElementById("collectionDetail");
+  const isCreate = mode === "create";
+  const collection = state.collections.find(c => c.id === collectionId);
+  if (!editor || (!isCreate && !collection)) return;
+  if (view) view.style.display = "none";
+  if (detail) detail.style.display = "none";
+  editor.style.display = "block";
+  editor.replaceChildren();
+
+  const heading = document.createElement("h4");
+  heading.textContent = isCreate ? "Create a collection" : `Add places to ${collection.name}`;
+  const help = document.createElement("p");
+  help.textContent = state.favourites.length ? "Choose saved places to include. You can add more later." : "You can save an empty collection now and add places after bookmarking them.";
+  editor.append(heading, help);
+
+  const form = document.createElement("form");
+  form.className = "collection-form";
+  if (isCreate) {
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 60;
+    nameInput.placeholder = "Collection name (e.g. Saturday brunch)";
+    nameInput.setAttribute("aria-label", "Collection name");
+    nameInput.required = true;
+    form.appendChild(nameInput);
+  }
+
+  const choices = document.createElement("div");
+  choices.className = "collection-choice-list";
+  const existingIds = new Set((collection?.places || []).map(p => String(p.id || p.place_id)));
+  state.favourites.filter(fav => !existingIds.has(String(fav.place_id))).forEach(fav => {
+    const label = document.createElement("label");
+    label.className = "collection-choice";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = String(fav.place_id);
+    const placeName = document.createElement("span");
+    placeName.textContent = fav.name || "Saved place";
+    const meta = document.createElement("small");
+    meta.textContent = `⭐ ${fav.rating ?? "—"}`;
+    label.append(checkbox, placeName, meta);
+    choices.appendChild(label);
+  });
+  if (!choices.children.length) {
+    const empty = document.createElement("small");
+    empty.className = "collections-empty";
+    empty.textContent = existingIds.size ? "All saved places are already in this collection." : "No saved places available yet.";
+    choices.appendChild(empty);
+  }
+  form.appendChild(choices);
+
+  const actions = document.createElement("div");
+  actions.className = "collection-form-actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "btn-collection-secondary";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => {
+    if (isCreate) {
+      editor.style.display = "none";
+      if (view) view.style.display = "grid";
+      renderCollections();
+    } else {
+      showCollectionDetail(collection.id);
+    }
+  });
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "btn-collection-primary";
+  save.textContent = isCreate ? "Create collection" : "Add selected places";
+  actions.append(cancel, save);
+  form.appendChild(actions);
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const selectedIds = Array.from(form.querySelectorAll('input[type="checkbox"]:checked')).map(input => input.value);
+    const selectedPlaces = selectedIds.map(id => {
+      const fav = state.favourites.find(item => String(item.place_id) === id);
+      return fav ? { id: String(fav.place_id), name: fav.name || "Saved place", category: fav.category || "place", rating: Number(fav.rating) || null, photo: fav.photo || "" } : null;
+    }).filter(Boolean);
+
+    if (isCreate) {
+      const name = form.querySelector('input[type="text"]').value.trim();
+      if (!name) return;
+      const id = window.crypto?.randomUUID ? window.crypto.randomUUID() : `collection-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      state.collections.unshift({ id, name, places: selectedPlaces, updatedAt: new Date().toISOString() });
+      persistCollections();
+      showCollectionDetail(id);
+      setCollectionStatus("Collection created. Share its link with a friend.");
+    } else {
+      const target = state.collections.find(c => c.id === collection.id);
+      if (!target) return;
+      const targetIds = new Set(target.places.map(p => String(p.id || p.place_id)));
+      target.places.push(...selectedPlaces.filter(place => !targetIds.has(place.id)));
+      target.updatedAt = new Date().toISOString();
+      persistCollections();
+      showCollectionDetail(target.id);
+      setCollectionStatus("Saved places added.");
+    }
+  });
+
+  editor.appendChild(form);
+  if (isCreate) form.querySelector('input[type="text"]')?.focus();
+}
+
+function showCollectionDetail(collectionId) {
+  const collection = state.collections.find(c => c.id === collectionId);
+  const view = document.getElementById("collectionsView");
+  const editor = document.getElementById("collectionEditor");
+  const detail = document.getElementById("collectionDetail");
+  if (!collection || !detail) return;
+  state.activeCollectionId = collectionId;
+  if (view) view.style.display = "none";
+  if (editor) editor.style.display = "none";
+  detail.style.display = "block";
+  renderCollectionDetail(collectionId);
+}
+
+function renderCollectionDetail(collectionId) {
+  const collection = state.collections.find(c => c.id === collectionId);
+  const detail = document.getElementById("collectionDetail");
+  if (!collection || !detail) return;
+  detail.style.display = "block";
+  detail.replaceChildren();
+
+  const heading = document.createElement("h4");
+  heading.textContent = collection.name;
+  const help = document.createElement("p");
+  help.textContent = `${collection.places.length} ${collection.places.length === 1 ? "place" : "places"} in this shortlist.`;
+  detail.append(heading, help);
+
+  const actions = document.createElement("div");
+  actions.className = "collection-detail-actions";
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "btn-collection-secondary";
+  back.innerHTML = '<i class="fa-solid fa-arrow-left"></i> Collections';
+  back.addEventListener("click", () => {
+    state.activeCollectionId = null;
+    renderCollections();
+  });
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "btn-collection-secondary";
+  add.innerHTML = '<i class="fa-solid fa-plus"></i> Add places';
+  add.addEventListener("click", () => openCollectionEditor("add", collection.id));
+  const share = document.createElement("button");
+  share.type = "button";
+  share.className = "btn-collection-primary";
+  share.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Share';
+  share.addEventListener("click", () => shareCollection(collection));
+  actions.append(back, add, share);
+  detail.appendChild(actions);
+
+  const places = document.createElement("div");
+  places.className = "collection-place-list";
+  if (!collection.places.length) {
+    const empty = document.createElement("div");
+    empty.className = "collections-empty";
+    empty.textContent = "This collection is empty. Add places from your saved list.";
+    places.appendChild(empty);
+  }
+  collection.places.forEach(place => {
+    const row = document.createElement("div");
+    row.className = "collection-place-row";
+    if (place.photo) {
+      const img = document.createElement("img");
+      img.src = place.photo;
+      img.alt = "";
+      img.loading = "lazy";
+      row.appendChild(img);
+    } else {
+      const icon = document.createElement("div");
+      icon.className = "shared-place-icon";
+      icon.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+      row.appendChild(icon);
+    }
+    const info = document.createElement("div");
+    info.className = "collection-place-info";
+    const name = document.createElement("strong");
+    name.textContent = place.name || "Saved place";
+    const meta = document.createElement("small");
+    meta.textContent = `⭐ ${place.rating ?? "—"} · ${(place.category || "place").toString().replaceAll("_", " ")}`;
+    info.append(name, meta);
+    const view = document.createElement("a");
+    view.href = `/place/${encodeURIComponent(place.id || place.place_id)}`;
+    view.textContent = "View";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn-collection-danger";
+    remove.setAttribute("aria-label", `Remove ${place.name || "place"} from ${collection.name}`);
+    remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    remove.addEventListener("click", () => {
+      collection.places = collection.places.filter(item => String(item.id || item.place_id) !== String(place.id || place.place_id));
+      collection.updatedAt = new Date().toISOString();
+      persistCollections();
+      setCollectionStatus("Place removed from the collection.");
+    });
+    row.append(info, view, remove);
+    places.appendChild(row);
+  });
+  detail.appendChild(places);
+}
+
+async function shareCollection(collection) {
+  const shareStatus = document.getElementById("collectionStatus");
+  const payload = {
+    version: 1,
+    name: collection.name,
+    places: collection.places.slice(0, 30).map(place => ({
+      id: String(place.id || place.place_id || "").slice(0, 180),
+      name: String(place.name || "Saved place").slice(0, 100),
+      category: String(place.category || "place").slice(0, 40),
+      rating: Number(place.rating) || null
+    })).filter(place => place.id)
+  };
+  if (!payload.places.length) {
+    setCollectionStatus("Add at least one place before sharing this collection.");
+    return;
+  }
+
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const link = new URL(window.location.href);
+  link.hash = `share=${encoded}`;
+
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard is unavailable");
+    await navigator.clipboard.writeText(link.toString());
+    setCollectionStatus(payload.places.length < collection.places.length
+      ? `Link copied with the first ${payload.places.length} places.`
+      : "Share link copied. Anyone with the link can view this shortlist.");
+  } catch (err) {
+    setCollectionStatus("Copy this share link:", link.toString());
+  }
+}
+
+function showSharedCollectionFromHash() {
+  const modal = document.getElementById("sharedCollectionModal");
+  if (!modal) return;
+  const match = window.location.hash.match(/^#share=([A-Za-z0-9_-]+)$/);
+  if (!match) return;
+
+  try {
+    let encoded = match[1].replace(/-/g, "+").replace(/_/g, "/");
+    encoded += "=".repeat((4 - encoded.length % 4) % 4);
+    const binary = atob(encoded);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    if (payload.version !== 1 || typeof payload.name !== "string" || !Array.isArray(payload.places) || payload.places.length > 30) throw new Error("Invalid collection data");
+
+    const title = document.getElementById("sharedCollectionTitle");
+    const summary = document.getElementById("sharedCollectionSummary");
+    const places = document.getElementById("sharedCollectionPlaces");
+    const count = document.getElementById("sharedCollectionCount");
+    title.textContent = payload.name.slice(0, 60);
+    summary.textContent = "A friend shared these places with you. Open a place to see its details and directions.";
+    places.replaceChildren();
+    const validPlaces = payload.places.filter(place => place && typeof place.id === "string" && typeof place.name === "string");
+    validPlaces.forEach(place => {
+      const card = document.createElement("article");
+      card.className = "shared-place-card";
+      const icon = document.createElement("div");
+      icon.className = "shared-place-icon";
+      icon.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+      const info = document.createElement("div");
+      info.className = "shared-place-info";
+      const name = document.createElement("strong");
+      name.textContent = place.name.slice(0, 100);
+      const meta = document.createElement("small");
+      const category = String(place.category || "place").replaceAll("_", " ").slice(0, 40);
+      meta.textContent = `${category}${place.rating ? ` · ⭐ ${Number(place.rating).toFixed(1)}` : ""}`;
+      info.append(name, meta);
+      const link = document.createElement("a");
+      link.href = `/place/${encodeURIComponent(place.id.slice(0, 180))}`;
+      link.textContent = "View place";
+      card.append(icon, info, link);
+      places.appendChild(card);
+    });
+    if (!validPlaces.length) throw new Error("This shortlist has no places to show");
+    count.textContent = `${validPlaces.length} ${validPlaces.length === 1 ? "place" : "places"}`;
+    modal.style.display = "flex";
+  } catch (err) {
+    document.getElementById("sharedCollectionTitle").textContent = "This share link is invalid";
+    document.getElementById("sharedCollectionSummary").textContent = "Ask your friend to create and share a new collection link.";
+    document.getElementById("sharedCollectionPlaces").replaceChildren();
+    document.getElementById("sharedCollectionCount").textContent = "";
+    modal.style.display = "flex";
+  }
+}
+
+function closeSharedCollection() {
+  const modal = document.getElementById("sharedCollectionModal");
+  if (modal) modal.style.display = "none";
+  if (window.location.hash.startsWith("#share=")) {
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  }
 }
 
 // ==========================================
@@ -723,6 +1155,25 @@ function setupEventListeners() {
     });
   }
   if (closeFavBtn) closeFavBtn.addEventListener("click", () => favModal.style.display = "none");
+
+  const createCollectionBtn = document.getElementById("createCollectionBtn");
+  if (createCollectionBtn) createCollectionBtn.addEventListener("click", () => openCollectionEditor("create"));
+
+  const sharedCollectionModal = document.getElementById("sharedCollectionModal");
+  const closeSharedCollectionBtn = document.getElementById("closeSharedCollectionBtn");
+  if (closeSharedCollectionBtn) closeSharedCollectionBtn.addEventListener("click", closeSharedCollection);
+  if (sharedCollectionModal) {
+    sharedCollectionModal.addEventListener("click", event => {
+      if (event.target === sharedCollectionModal) closeSharedCollection();
+    });
+  }
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      const sharedModal = document.getElementById("sharedCollectionModal");
+      if (sharedModal?.style.display === "flex") closeSharedCollection();
+      else if (favModal?.style.display === "flex") favModal.style.display = "none";
+    }
+  });
 
   // Clear Compare Button
   const clearCompBtn = document.getElementById("clearCompareBtn");
