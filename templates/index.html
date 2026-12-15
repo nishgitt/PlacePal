@@ -321,20 +321,59 @@
     </div>
   </div>
 
-  <!-- ================= FAVOURITES DRAWER ================= -->
+  <!-- ================= SAVED PLACES & COLLECTIONS DRAWER ================= -->
   <div id="favouritesModal" class="modal-overlay" style="display: none;">
     <div class="drawer-card">
       <div class="drawer-header">
         <div class="drawer-title">
-          <i class="fa-solid fa-bookmark text-primary"></i> Saved Favourites (<span id="drawerFavCount">0</span>)
+          <i class="fa-solid fa-bookmark text-primary"></i> Saved Places (<span id="drawerFavCount">0</span>)
         </div>
         <button id="closeFavouritesBtn" class="btn-close"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="drawer-body" id="favouritesList">
-        <!-- Favourites items injected via JS -->
+      <div class="drawer-body">
+        <section class="collections-section" aria-labelledby="collectionsHeading">
+          <div class="collections-heading-row">
+            <div>
+              <h3 id="collectionsHeading">Your collections</h3>
+              <p>Group saved places for a plan or share them with a friend.</p>
+            </div>
+            <button id="createCollectionBtn" class="btn-collection-primary" type="button">
+              <i class="fa-solid fa-plus"></i> New
+            </button>
+          </div>
+          <div id="collectionsView" class="collections-list"></div>
+          <div id="collectionEditor" class="collection-editor" style="display:none;"></div>
+          <div id="collectionDetail" class="collection-detail" style="display:none;"></div>
+          <p id="collectionStatus" class="collection-status" aria-live="polite"></p>
+        </section>
+
+        <div class="saved-places-heading">All saved places</div>
+        <div id="favouritesList" class="saved-places-list">
+          <!-- Saved places injected via JavaScript -->
+        </div>
       </div>
     </div>
+  </div>
+
+  <!-- ================= SHARED COLLECTION VIEW ================= -->
+  <div id="sharedCollectionModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="sharedCollectionTitle">
+    <section class="modal-card shared-collection-card">
+      <div class="modal-header">
+        <div class="modal-title"><i class="fa-solid fa-users text-primary"></i> Shared PlacePal collection</div>
+        <button id="closeSharedCollectionBtn" class="btn-close" type="button" aria-label="Close shared collection"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="shared-collection-content">
+        <span class="shared-collection-eyebrow"><i class="fa-solid fa-link"></i> A shortlist from a friend</span>
+        <h2 id="sharedCollectionTitle"></h2>
+        <p id="sharedCollectionSummary"></p>
+        <div id="sharedCollectionPlaces" class="shared-collection-places"></div>
+        <div class="shared-collection-footer">
+          <span id="sharedCollectionCount"></span>
+          <a class="btn-collection-primary" href="/"><i class="fa-solid fa-compass"></i> Explore PlacePal</a>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- Leaflet JS & App Script -->
