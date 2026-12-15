@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PlacePal — Smart Local Place Discovery | Hyderabad</title>
+  
+  <!-- Modern Typography: Outfit (Display & Headings) + Plus Jakarta Sans (UI & Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons & Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+  <!-- ================= NAVBAR ================= -->
+  <header class="navbar">
+    <div class="nav-container">
+      
+      <!-- Brand Logo -->
+      <a href="/" class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-location-crosshairs"></i>
+        </div>
+        <div>
+          <div class="brand-title">PlacePal <span class="badge-smart">Smart</span></div>
+          <div class="brand-subtitle">Discover better places. Explore smarter.</div>
+        </div>
+      </a>
+
+      <!-- Global Search Bar -->
+      <div class="nav-search">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input 
+          type="text" 
+          id="globalSearchInput" 
+          placeholder="Search by name, cuisine, biryani, locality (e.g. Attapur, Gachibowli)..."
+          autocomplete="off"
+        >
+        <button id="clearSearchBtn" class="clear-btn" style="display: none;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Location Selector & Favourites -->
+      <div class="nav-actions">
+        <!-- Direct Location Search Input & GPS -->
+        <div class="nav-loc-search">
+          <i class="fa-solid fa-location-dot loc-icon"></i>
+          <input 
+            type="text" 
+            id="inlineLocalityInput" 
+            placeholder="Type locality (e.g. Attapur, Gachibowli)..." 
+            autocomplete="off"
+          >
+          <button id="quickGpsBtn" class="btn-quick-gps" title="Use current GPS location">
+            <i class="fa-solid fa-crosshairs"></i>
+          </button>
+          <!-- Suggestions Dropdown -->
+          <div id="localitySuggestions" class="locality-dropdown" style="display: none;"></div>
+        </div>
+
+        <button id="openLocationModalBtn" class="btn-location" title="Click to view all neighborhoods & radius options">
+          <i class="fa-solid fa-map-pin"></i>
+          <span id="currentLocationLabel">Hyderabad (Jubilee Hills)</span>
+          <i class="fa-solid fa-chevron-down caret-icon"></i>
+        </button>
+
+        <button id="openFavouritesBtn" class="btn-favourites" title="View Saved Places">
+          <i class="fa-solid fa-bookmark"></i>
+          <span id="favCountBadge" class="fav-badge" style="display: none;">0</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= CATEGORY BAR ================= -->
+  <section class="category-section">
+    <div class="category-container">
+      
+      <!-- Category Search Bar -->
+      <div class="cat-search-bar">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input 
+          type="text" 
+          id="categoryFilterInput" 
+          placeholder="Search categories (e.g. Gym, Pharmacy, PG, Mall, Salon)..."
+          autocomplete="off"
+        >
+        <button id="clearCatFilterBtn" class="cat-search-clear" style="display: none;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Category Group Tabs with 2-line cards -->
+      <div class="category-tabs" id="categoryPillsContainer">
+        <!-- 'All Categories' Button -->
+        <button class="cat-pill active" data-category="all" data-name="All Categories" data-tag="Everything Nearby">
+          <div class="cat-pill-icon"><i class="fa-solid fa-compass"></i></div>
+          <div class="cat-pill-text">
+            <span class="cat-pill-name">All Categories</span>
+            <span class="cat-pill-tag">Everything Nearby</span>
+          </div>
+        </button>
+
+        {% for group in category_groups %}
+          {% for cat in group.categories %}
+            <button class="cat-pill" data-category="{{ cat.id }}" data-name="{{ cat.name }}" data-tag="{{ cat.popular_tag }}">
+              <div class="cat-pill-icon"><i class="fa-solid {{ cat.icon }}"></i></div>
+              <div class="cat-pill-text">
+                <span class="cat-pill-name">{{ cat.name }}</span>
+                <span class="cat-pill-tag">{{ cat.popular_tag }}</span>
+              </div>
+            </button>
+          {% endfor %}
+        {% endfor %}
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================= SMART FILTER & CONTROLS ================= -->
+  <section class="filter-controls-section">
+    <div class="filter-container">
+      
+      <!-- Radius Selector Pills (1km, 3km, 5km, 10km, 20km) -->
+      <div class="radius-control">
+        <span class="control-label"><i class="fa-solid fa-arrows-to-circle"></i> Radius:</span>
+        <div class="radius-pills" id="radiusPills">
+          <button class="rad-pill" data-radius="1">1 km</button>
+          <button class="rad-pill" data-radius="3">3 km</button>
+          <button class="rad-pill" data-radius="5">5 km</button>
+          <button class="rad-pill active" data-radius="10">10 km</button>
+          <button class="rad-pill" data-radius="20">20 km</button>
+        </div>
+      </div>
+
+      <!-- Quick Toggles: Open Now, 4.5+ Stars -->
+      <div class="quick-filters">
+        <button class="filter-toggle" id="filterOpenNow">
+          <i class="fa-regular fa-clock"></i> Open Now
+        </button>
+        <button class="filter-toggle" id="filterHighRating">
+          <i class="fa-solid fa-star"></i> 4.5+ Stars
+        </button>
+      </div>
+
+      <!-- Sort Options & View Mode -->
+      <div class="sort-view-controls">
+        <div class="sort-dropdown">
+          <i class="fa-solid fa-arrow-down-wide-short"></i>
+          <select id="sortBySelect">
+            <option value="smart_score">✨ Recommended (Bayesian Score)</option>
+            <option value="rating">⭐ Highest Rated</option>
+            <option value="reviews">💬 Most Reviewed</option>
+            <option value="distance">📍 Nearest Distance</option>
+          </select>
+        </div>
+
+        <div class="view-switch">
+          <button id="viewSplitBtn" class="view-btn active" title="Split List & Map View">
+            <i class="fa-solid fa-table-columns"></i>
+          </button>
+          <button id="viewListBtn" class="view-btn" title="Full Width List View">
+            <i class="fa-solid fa-list"></i>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================= MAIN CONTENT: LIST & MAP ================= -->
+  <main class="main-content">
+    <div class="content-container" id="contentLayout">
+      
+      <!-- Left: Place Cards Feed -->
+      <div class="places-column" id="placesColumn">
+        
+        <!-- Results Header Banner -->
+        <div class="results-banner">
+          <div>
+            <h2 id="resultsHeading" class="results-heading">Showing Places around Jubilee Hills</h2>
+            <p id="resultsSubheading" class="results-subheading">Ranked with Bayesian weighted credibility formula</p>
+          </div>
+          <div class="results-counter">
+            <span class="live-dot"></span>
+            <span id="placesCount">Loading places...</span>
+          </div>
+        </div>
+
+        <!-- Cards Grid Container -->
+        <div class="places-grid" id="placesGrid">
+          <!-- Cards injected via JavaScript -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="noPlacesMessage" class="empty-state" style="display: none;">
+          <i class="fa-solid fa-compass empty-icon"></i>
+          <h3>No places found in this area</h3>
+          <p>Try increasing your search radius (e.g. 10 km or 20 km) or selecting a different category.</p>
+        </div>
+
+        <!-- Loading Spinner -->
+        <div id="loadingSpinner" class="loading-state">
+          <i class="fa-solid fa-circle-notch fa-spin"></i>
+          <p>Discovering nearby places with Google Places data...</p>
+        </div>
+
+      </div>
+
+      <!-- Right: Interactive OpenStreetMap Column -->
+      <div class="map-column" id="mapColumn">
+        <div class="map-wrapper">
+          <div id="leafletMap" class="leaflet-map-container"></div>
+          <div class="map-attribution-badge">
+            <i class="fa-solid fa-map"></i> OpenStreetMap Live Sync
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ================= LOCATION MODAL ================= -->
+  <div id="locationModal" class="modal-overlay" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i class="fa-solid fa-location-dot"></i> Change Locality or City
+        </div>
+        <button id="closeLocationModalBtn" class="btn-close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Locality Search Input -->
+        <form id="localitySearchForm" class="locality-search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input 
+            type="text" 
+            id="localityInput" 
+            placeholder="Type locality (e.g. Attapur, Gachibowli, Kukatpally)..." 
+            autocomplete="off"
+          >
+          <button type="submit" class="btn-search-locality">Search</button>
+        </form>
+
+        <!-- Current GPS Auto-Detect Button -->
+        <button id="detectGPSBtn" class="btn-gps-detect">
+          <div class="gps-icon-box">
+            <i class="fa-solid fa-crosshairs"></i>
+          </div>
+          <div class="gps-text">
+            <strong>Use Current GPS Location</strong>
+            <small>Detect from your browser automatically</small>
+          </div>
+        </button>
+
+        <!-- Quick Pick Areas -->
+        <div class="popular-localities-section">
+          <div class="popular-title">Popular Hyderabad Localities</div>
+          <div class="localities-grid">
+            <button class="locality-chip" data-name="Attapur, Hyderabad" data-lat="17.3694" data-lng="78.4358">
+              <strong>Attapur</strong>
+              <small>Pillar 140 - 150, PVNR</small>
+            </button>
+            <button class="locality-chip" data-name="Jubilee Hills, Hyderabad" data-lat="17.4326" data-lng="78.4071">
+              <strong>Jubilee Hills</strong>
+              <small>Road 36 & 45</small>
+            </button>
+            <button class="locality-chip" data-name="Banjara Hills, Hyderabad" data-lat="17.4156" data-lng="78.4350">
+              <strong>Banjara Hills</strong>
+              <small>Road 1, 10 & 14</small>
+            </button>
+            <button class="locality-chip" data-name="Gachibowli, Hyderabad" data-lat="17.4399" data-lng="78.3606">
+              <strong>Gachibowli</strong>
+              <small>Financial District</small>
+            </button>
+            <button class="locality-chip" data-name="Hitec City, Hyderabad" data-lat="17.4474" data-lng="78.3762">
+              <strong>Hitec City</strong>
+              <small>Cyber Towers, Mindspace</small>
+            </button>
+            <button class="locality-chip" data-name="Kondapur, Hyderabad" data-lat="17.4600" data-lng="78.3620">
+              <strong>Kondapur</strong>
+              <small>Sarath City Capital Mall</small>
+            </button>
+            <button class="locality-chip" data-name="Begumpet, Hyderabad" data-lat="17.4447" data-lng="78.4664">
+              <strong>Begumpet</strong>
+              <small>Airport Road</small>
+            </button>
+            <button class="locality-chip" data-name="Secunderabad, Hyderabad" data-lat="17.4399" data-lng="78.4983">
+              <strong>Secunderabad</strong>
+              <small>Station & Clock Tower</small>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SIDE-BY-SIDE COMPARE BAR ================= -->
+  <div id="compareBar" class="compare-bar" style="display: none;">
+    <div class="compare-container">
+      <div class="compare-header">
+        <div class="compare-title">
+          <i class="fa-solid fa-code-compare"></i> Side-by-Side Comparison (<span id="compareCount">0</span> of 3)
+        </div>
+        <button id="clearCompareBtn" class="btn-clear-compare">Clear All</button>
+      </div>
+
+      <div class="compare-cards-grid" id="compareCardsGrid">
+        <!-- Injected via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FAVOURITES DRAWER ================= -->
+  <div id="favouritesModal" class="modal-overlay" style="display: none;">
+    <div class="drawer-card">
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <i class="fa-solid fa-bookmark text-primary"></i> Saved Favourites (<span id="drawerFavCount">0</span>)
+        </div>
+        <button id="closeFavouritesBtn" class="btn-close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="drawer-body" id="favouritesList">
+        <!-- Favourites items injected via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS & App Script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

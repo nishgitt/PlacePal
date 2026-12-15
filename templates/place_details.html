@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ place.name }} — PlacePal Place Details</title>
+  
+  <!-- Modern Typography: Outfit (Display & Headings) + Plus Jakarta Sans (UI & Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons & Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="details-body">
+
+  <!-- Header -->
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="/" class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-location-crosshairs"></i>
+        </div>
+        <div class="brand-title">PlacePal <span class="badge-smart">Smart</span></div>
+      </a>
+      <a href="/" class="btn-back">
+        <i class="fa-solid fa-arrow-left"></i> Back to Discovery Feed
+      </a>
+    </div>
+  </header>
+
+  <!-- Place Hero Banner -->
+  <div class="details-hero">
+    <div class="details-hero-img-box">
+      <img src="{{ place.photos[0] if place.photos else 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80' }}" alt="{{ place.name }}" class="details-hero-img">
+      <div class="hero-overlay"></div>
+    </div>
+
+    <div class="hero-content-wrap">
+      <div class="hero-category-tag">
+        <i class="fa-solid fa-tag"></i> {{ place.category.replace('_', ' ').title() }} • {{ place.locality }}
+      </div>
+      <h1 class="hero-place-name">{{ place.name }}</h1>
+      <p class="hero-place-address"><i class="fa-solid fa-map-pin"></i> {{ place.address }}</p>
+      
+      <!-- Action buttons -->
+      <div class="hero-cta-row">
+        <a href="{{ place.directions_url }}" target="_blank" class="btn-directions-large">
+          <i class="fa-solid fa-location-arrow"></i> Show Directions on Google Maps
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="details-container">
+    <div class="details-grid-layout">
+      
+      <!-- Left Column: Photos, Reviews & Info -->
+      <div class="details-main-info">
+        
+        <!-- Metrics Summary Card -->
+        <div class="info-card metrics-card">
+          <div class="metric-block">
+            <span class="metric-title">Google Rating</span>
+            <div class="metric-value star-val">
+              <i class="fa-solid fa-star text-amber"></i> {{ place.rating }}
+              <span class="metric-sub">({{ "{:,}".format(place.user_ratings_total) }} reviews)</span>
+            </div>
+          </div>
+
+          <div class="metric-block border-both">
+            <span class="metric-title">Smart Credibility Score</span>
+            <div class="metric-value text-primary">
+              <i class="fa-solid fa-sparkles"></i> {{ place.smart_score }}
+              <span class="metric-sub">Bayesian Weighted</span>
+            </div>
+          </div>
+
+          <div class="metric-block">
+            <span class="metric-title">Distance</span>
+            <div class="metric-value text-slate">
+              <i class="fa-solid fa-route"></i> {{ place.distance_km }} km
+              <span class="metric-sub">from selected area</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Actual Photographs Gallery -->
+        <div class="info-card">
+          <h3 class="card-section-title"><i class="fa-solid fa-images"></i> Original Photographs</h3>
+          <div class="photos-gallery-grid">
+            {% for photo in place.photos %}
+              <div class="gallery-photo-box">
+                <img src="{{ photo }}" alt="{{ place.name }}" loading="lazy">
+              </div>
+            {% endfor %}
+          </div>
+          <small class="attribution-text"><i class="fa-brands fa-google"></i> Photographs via Google Places API</small>
+        </div>
+
+        <!-- Authentic Google Reviews -->
+        <div class="info-card">
+          <h3 class="card-section-title"><i class="fa-solid fa-comments"></i> Exact Google Customer Reviews</h3>
+          
+          {% if place.reviews and place.reviews|length > 0 %}
+            <div class="reviews-list">
+              {% for rev in place.reviews %}
+                <div class="review-box">
+                  <div class="review-top">
+                    <div class="reviewer-info">
+                      <div class="reviewer-avatar">
+                        {{ rev.author_name[0] }}
+                      </div>
+                      <div>
+                        <strong>{{ rev.author_name }}</strong>
+                        <small>{{ rev.relative_time_description }}</small>
+                      </div>
+                    </div>
+                    <div class="review-stars">
+                      <i class="fa-solid fa-star text-amber"></i> {{ rev.rating }}
+                    </div>
+                  </div>
+                  <p class="review-text">"{{ rev.text }}"</p>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="no-reviews-note">No customer reviews available for this listing.</p>
+          {% endif %}
+          <small class="attribution-text"><i class="fa-brands fa-google"></i> Reviews sourced directly from Google Maps users</small>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Hours, Contact & Interactive Location Map -->
+      <div class="details-sidebar">
+        
+        <!-- Contact & Hours Card -->
+        <div class="info-card">
+          <h3 class="card-section-title"><i class="fa-solid fa-clock"></i> Hours & Information</h3>
+          
+          <div class="details-meta-list">
+            <div class="meta-item">
+              <span class="meta-label"><i class="fa-solid fa-door-open"></i> Status:</span>
+              <span class="meta-val status-open">Open Now</span>
+            </div>
+
+            {% if place.opening_hours %}
+              <div class="meta-item-stacked">
+                <span class="meta-label"><i class="fa-regular fa-calendar-days"></i> Opening Hours:</span>
+                <ul class="hours-list">
+                  {% for h in place.opening_hours %}
+                    <li>{{ h }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+
+            {% if place.phone %}
+              <div class="meta-item">
+                <span class="meta-label"><i class="fa-solid fa-phone"></i> Phone:</span>
+                <a href="tel:{{ place.phone }}" class="meta-link">{{ place.phone }}</a>
+              </div>
+            {% endif %}
+
+            {% if place.website %}
+              <div class="meta-item">
+                <span class="meta-label"><i class="fa-solid fa-globe"></i> Website:</span>
+                <a href="{{ place.website }}" target="_blank" class="meta-link">Visit Official Site</a>
+              </div>
+            {% endif %}
+
+            <div class="meta-item">
+              <span class="meta-label"><i class="fa-solid fa-money-bill"></i> Price Level:</span>
+              <span class="meta-val">{{ place.price_label }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Location Map Card -->
+        <div class="info-card">
+          <h3 class="card-section-title"><i class="fa-solid fa-map-location-dot"></i> Map Location</h3>
+          <div id="placeMiniMap" class="mini-map-box"></div>
+          <p class="mini-map-address">{{ place.address }}</p>
+          <a href="{{ place.directions_url }}" target="_blank" class="btn-directions-block">
+            <i class="fa-solid fa-location-arrow"></i> Navigate via Google Maps
+          </a>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Leaflet Map JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    // Initialize mini Leaflet map centered on place coordinates
+    const placeLat = {{ place.latitude }};
+    const placeLng = {{ place.longitude }};
+    const placeName = {{ place.name|tojson }};
+
+    const map = L.map('placeMiniMap').setView([placeLat, placeLng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    const marker = L.marker([placeLat, placeLng]).addTo(map);
+    marker.bindPopup(`<b>${placeName}</b><br><a href="{{ place.directions_url }}" target="_blank">Get Directions</a>`).openPopup();
+  </script>
+</body>
+</html>
