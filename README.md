@@ -49,7 +49,7 @@ $$\text{Score} = \left(\frac{v}{v + m}\right) \cdot R + \left(\frac{m}{v + m}\ri
 
 ### 1. Start the FastAPI Backend
 ```bash
-cd "C:\Users\Nishanth\OneDrive\Desktop\placewise\backend"
+cd backend
 .\venv\Scripts\activate
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
@@ -58,17 +58,19 @@ uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 
 ### 2. Start the React Frontend
 ```bash
-cd "C:\Users\Nishanth\OneDrive\Desktop\placewise\frontend"
+cd frontend
 npm run dev
 ```
 - **Web App:** `http://localhost:5173`
+
+On Vercel, the Flask app stores its SQLite file in the function's temporary /tmp directory so imports work on the read-only deployment filesystem. That file is ephemeral; use a managed database if favorites must persist across function instances.
 
 ---
 
 ## 📁 Project Structure
 
 ```
-placewise/
+PlacePal/
 ├── backend/
 │   ├── main.py              # FastAPI endpoints (places, categories, compare, health)
 │   ├── models.py            # Pydantic data schemas
